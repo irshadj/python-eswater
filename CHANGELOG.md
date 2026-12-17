@@ -3,6 +3,13 @@
 All notable changes to this project are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versioning is [SemVer](https://semver.org/).
 
+## [0.1.5+irshadj.1] - 2026-12-17
+
+### Added
+- Account balance, billing period, last bill amount, next bill due date, instalment amount and date from existing account responses.
+- Last actual meter register reading and raw smart status metadata.
+- Honour supplier `Specified` flags and keep unavailable values distinct from zero.
+
 ## [0.1.5] - 2026-12-10
 
 ### Changed

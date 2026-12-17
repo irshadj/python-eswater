@@ -12,7 +12,7 @@ from .exceptions import (
 )
 from .models import Account, Granularity, Meter, UsageReading
 
-__version__ = "0.1.5"
+__version__ = "0.1.5+irshadj.1"
 
 __all__ = [
     "ESWaterClient",

@@ -41,6 +41,16 @@ def _parse_float(value: Any) -> float | None:
         return None
 
 
+def _specified(data: dict[str, Any], key: str) -> Any:
+    """Return a value only when the supplier has not marked it unspecified."""
+    return None if data.get(f"{key}Specified") is False else data.get(key)
+
+
+def _specified_amount(data: dict[str, Any], key: str) -> float | None:
+    value = _specified(data, key)
+    return None if isinstance(value, bool) else _parse_float(value)
+
+
 @dataclass(slots=True)
 class Meter:
     """A single smart water meter (from GetAccountDetails ``Meters[]``)."""
@@ -52,6 +62,9 @@ class Meter:
     installed_date: datetime | None = None
     last_read: float | None = None
     last_read_date: datetime | None = None
+    last_actual_read: float | None = None
+    smart_status: str | None = None
+    smart_status_date: datetime | None = None
 
     @classmethod
     def from_api(cls, data: dict[str, Any], *, account_id: str, premise_id: str | None) -> Meter:
@@ -63,6 +76,13 @@ class Meter:
             installed_date=_parse_dt(data.get("meterInstalledDate")),
             last_read=_parse_float(data.get("LastRead")),
             last_read_date=_parse_dt(data.get("LastReadDate")),
+            last_actual_read=_specified_amount(data, "LastActualRead"),
+            smart_status=(
+                data["smartStatus"]
+                if isinstance(data.get("smartStatus"), str) and data["smartStatus"]
+                else None
+            ),
+            smart_status_date=_parse_dt(_specified(data, "smartStatusDate")),
         )
 
 
@@ -77,6 +97,14 @@ class Account:
     start_date: datetime | None = None
     num_occupiers: int | None = None
     meters: list[Meter] = field(default_factory=list)
+    balance: float | None = None
+    last_bill_amount: float | None = None
+    last_bill_period_start: datetime | None = None
+    last_bill_period_end: datetime | None = None
+    next_bill_due_date: datetime | None = None
+    outstanding_instalment_amount: float | None = None
+    next_instalment_amount: float | None = None
+    next_instalment_date: datetime | None = None
 
     @classmethod
     def from_summary(cls, data: dict[str, Any]) -> Account:
@@ -85,6 +113,7 @@ class Account:
             account_id=str(data["AccountID"]),
             premise_id=str(data["PremiseID"]) if data.get("PremiseID") else None,
             address=data.get("PropertyAddress"),
+            balance=_specified_amount(data, "AccountBalance"),
         )
 
     def apply_details(self, detail: dict[str, Any]) -> None:
@@ -93,6 +122,19 @@ class Account:
         self.is_smart = bool(account.get("SmartMeter", False))
         self.start_date = _parse_dt(account.get("StartDate"))
         self.num_occupiers = account.get("NumberOfOccupiers")
+        payment = detail.get("Payment") or {}
+        detail_balance = _specified_amount(payment, "AccountBalance")
+        if detail_balance is not None:
+            self.balance = detail_balance
+        self.last_bill_amount = _specified_amount(account, "LastBillAmount")
+        self.last_bill_period_start = _parse_dt(_specified(account, "LastBillPeriodStart"))
+        self.last_bill_period_end = _parse_dt(_specified(account, "LastBillPeriodEnd"))
+        self.next_bill_due_date = _parse_dt(_specified(account, "NextBillDueDate"))
+        self.outstanding_instalment_amount = _specified_amount(
+            payment, "OutstandingInstalmentAmount"
+        )
+        self.next_instalment_amount = _specified_amount(payment, "NextInstalmentAmount")
+        self.next_instalment_date = _parse_dt(_specified(payment, "NextInstalmentDate"))
         self.meters = [
             Meter.from_api(m, account_id=self.account_id, premise_id=self.premise_id)
             for m in detail.get("Meters") or []
