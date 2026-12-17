@@ -15,7 +15,7 @@ import binascii
 import json
 import logging
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from types import TracebackType
 from typing import Any
 
@@ -41,7 +41,16 @@ from .exceptions import (
     NotAuthenticated,
     ServiceUnavailable,
 )
-from .models import Account, Granularity, Meter, UsageReading
+from .models import (
+    Account,
+    AccountTransaction,
+    Granularity,
+    Meter,
+    MeterAlerts,
+    PaymentInstalment,
+    UsageReading,
+    _portal_field,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -355,6 +364,78 @@ class ESWaterClient:
             account_id, meter_serial, datetime.now(UTC), Granularity.DAILY
         )
         return max(readings, key=lambda r: r.timestamp, default=None)
+
+    async def _select_account(self, account_id: str) -> None:
+        await self._ensure_token()
+        await self._request(
+            "POST", ADD_OR_UPDATE_SESSION_PATH,
+            json_body=["PersonId:PersonId", f"AccountId:{account_id}"],
+        )
+
+    @staticmethod
+    def _response_rows(payload: Any, field: str) -> list[dict[str, Any]]:
+        if isinstance(payload, dict):
+            status = _portal_field(payload, "Status")
+            if isinstance(status, dict):
+                code = _portal_field(status, "Code")
+                if code is not None and str(code) != "0":
+                    raise ApiError("Supplier financial response reported an error.")
+            payload = _portal_field(payload, field)
+        if not isinstance(payload, list) or not all(isinstance(row, dict) for row in payload):
+            raise ApiError("Unexpected financial response.")
+        return payload
+
+    async def get_payment_plan(self, account_id: str) -> list[PaymentInstalment]:
+        """Read the supplier's instalment plan without changing it."""
+        await self._select_account(account_id)
+        payload = await self._request(
+            "GET", "/api/BillsPayments/GetPaymentPlan", params={"accountId": account_id}
+        )
+        try:
+            return [
+                PaymentInstalment.from_api(row)
+                for row in self._response_rows(payload, "PaymentPlans")
+            ]
+        except (ValueError, TypeError, KeyError) as err:
+            raise ApiError("Invalid payment plan.") from err
+
+    async def get_transactions(
+        self, account_id: str, start: date, end: date
+    ) -> list[AccountTransaction]:
+        """Read the dated billing and payment history; signed amounts follow the API."""
+        await self._select_account(account_id)
+        payload = await self._request(
+            "POST", "/api/BillsPayments/GetBillsPayments",
+            json_body={"AccountID": account_id, "DateFrom": start.isoformat(),
+                       "DateTo": end.isoformat(), "TransactionGroup": 0},
+        )
+        try:
+            return [
+                AccountTransaction.from_api(row)
+                for row in self._response_rows(payload, "BillsAndPayments")
+            ]
+        except (ValueError, TypeError, KeyError) as err:
+            raise ApiError("Invalid transaction history.") from err
+
+    async def get_meter_alerts(self, meter: Meter, start: datetime) -> MeterAlerts:
+        """Read supplier alerts (0 = leakage, 1 = high consumption)."""
+        await self._ensure_token()
+        payload = await self._request(
+            "POST", "/api/Customer/GetSmartMeterAlertStatus",
+            json_body={"AccountId": meter.account_id, "Authorization": self._jwt,
+                       "MeterSerial": meter.serial, "StartDate": start.isoformat()},
+        )
+        if not isinstance(payload, dict):
+            raise ApiError("Unexpected alert response.")
+        codes = payload.get("usageAlertState")
+        if not isinstance(codes, list) or any(
+            isinstance(code, bool) or not isinstance(code, (int, str)) for code in codes
+        ):
+            raise ApiError("Missing or invalid alert state.")
+        try:
+            return MeterAlerts(tuple(int(code) for code in codes))
+        except ValueError as err:
+            raise ApiError("Invalid alert code.") from err
 
     # -- internals ------------------------------------------------------------
 

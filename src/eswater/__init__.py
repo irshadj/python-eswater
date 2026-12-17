@@ -10,13 +10,24 @@ from .exceptions import (
     NotAuthenticated,
     ServiceUnavailable,
 )
-from .models import Account, Granularity, Meter, UsageReading
+from .models import (
+    Account,
+    AccountTransaction,
+    Granularity,
+    Meter,
+    MeterAlerts,
+    PaymentInstalment,
+    UsageReading,
+)
 
-__version__ = "0.1.5+irshadj.1"
+__version__ = "0.1.5+irshadj.2"
 
 __all__ = [
     "ESWaterClient",
     "Account",
+    "AccountTransaction",
+    "MeterAlerts",
+    "PaymentInstalment",
     "Meter",
     "UsageReading",
     "Granularity",

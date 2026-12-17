@@ -157,7 +157,7 @@ class UsageReading:
 
     @property
     def is_estimated(self) -> bool:
-        """Best-effort: ``ReadingType == 0`` appears to mean provisional/estimated.
+        """The supplier website marks ``ReadingType == 0`` as estimated.
 
         See docs/api.md TODO — not yet confirmed.
         """
@@ -180,3 +180,64 @@ class UsageReading:
             cost=cost,
             reading_type=data.get("ReadingType"),
         )
+
+
+def _portal_field(data: dict[str, Any], name: str) -> Any:
+    """Accept the portal's PascalCase and legacy lower-case Field forms."""
+    for key in (name, name[0].lower() + name[1:] + "Field"):
+        if key in data:
+            return _specified(data, key)
+    return None
+
+
+@dataclass(slots=True)
+class PaymentInstalment:
+    due_date: datetime
+    amount_due: float
+    amount_remaining: float | None
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> PaymentInstalment:
+        due = _parse_dt(_portal_field(data, "DueDate"))
+        amount = _parse_float(_portal_field(data, "AmountDue"))
+        if due is None or amount is None:
+            raise ValueError("Invalid payment instalment.")
+        return cls(due, amount, _parse_float(_portal_field(data, "AmountRemaining")))
+
+
+@dataclass(slots=True)
+class AccountTransaction:
+    date: datetime
+    amount: float
+    transaction_type: int
+    description: str | None
+
+    @property
+    def is_bill(self) -> bool:
+        return self.transaction_type in (1, 4) or (
+            self.transaction_type == 6 and self.amount > 0
+        )
+
+    @classmethod
+    def from_api(cls, data: dict[str, Any]) -> AccountTransaction:
+        day = _parse_dt(_portal_field(data, "Date"))
+        amount = _parse_float(_portal_field(data, "Amount"))
+        kind = _portal_field(data, "TransactionType")
+        if day is None or amount is None or isinstance(kind, bool) or kind is None:
+            raise ValueError("Invalid transaction.")
+        kind = int(kind)
+        raw = _portal_field(data, "AdjustmentType" if kind == 6 else "TenderType")
+        return cls(day, amount, kind, raw if isinstance(raw, str) else None)
+
+
+@dataclass(slots=True)
+class MeterAlerts:
+    codes: tuple[int, ...]
+
+    @property
+    def leak(self) -> bool | None:
+        return True if 0 in self.codes else False if set(self.codes) <= {0, 1} else None
+
+    @property
+    def high_consumption(self) -> bool | None:
+        return True if 1 in self.codes else False if set(self.codes) <= {0, 1} else None

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5+irshadj.2
+
+- Read payment schedule, transaction history and supplier smart meter alerts.
+- Confirmed estimated reading type 0 from supplier website code.
+
+
 All notable changes to this project are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versioning is [SemVer](https://semver.org/).
 

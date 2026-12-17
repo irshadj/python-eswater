@@ -209,8 +209,8 @@ Field semantics:
   **end** of the hour (00:00→01:00 row has `Date=01:00`).
 - **`Key`** — display label (`\n`-separated); ignore for data purposes.
 - **`ReadingType`** — `1` vs `0`. Observed: older intervals = `1`, most recent
-  1–3 days = `0`. Best guess: `1 = actual/confirmed`, `0 = provisional/estimated`.
-  _TODO: confirm._
+  1–3 days = `0`. The supplier's public website JavaScript explicitly renders `0` with the estimated-usage stripe pattern; `1` is the observed normal type.
+  Unknown types are not assumed actual.
 - **`Status`** — null in all samples.
 
 Observed windowing behaviour:
@@ -254,7 +254,7 @@ above). Otherwise only the account bound by step 3 returns real data.
 - `LitreValue` is already litres — no unit conversion needed.
 
 ## Still TODO (minor; needs another short capture / test)
-1. `ReadingType` 0 vs 1 meaning (guess: 1 = actual/confirmed, 0 = provisional).
+1. Whether the daily and hourly aggregation types always agree.
 2. Whether usage endpoints accept an `EndDate` / arbitrary historical ranges
    (matters for HA long-term-statistics backfill).
 3. Weekly/Monthly/Yearly `StartDate` windowing (assumed same contract as daily).
